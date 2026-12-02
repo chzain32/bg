@@ -1,0 +1,92 @@
+﻿<!doctype html><meta charset="utf-8"><title>blueghost</title>
+<style>
+ :root{--b:#2a2a2a}
+ html,body{margin:0;background:#0c0c0c;color:#c8c8c8;font:12px ui-monospace,monospace;overflow:hidden}
+ #bar{display:flex;flex-wrap:wrap;gap:4px;padding:5px;background:#151515;align-items:center}
+ #bar button,#bar input{background:#222;color:#c8c8c8;border:1px solid var(--b);padding:3px 7px;font:inherit}
+ #wrap{position:relative;cursor:none}
+ canvas{display:block;width:100vw}
+ #hud{position:absolute;top:8px;left:8px;background:#000c;padding:4px 9px;pointer-events:none}
+ #lat{color:#8f8}#clock{position:absolute;top:8px;right:10px;background:#000c;padding:4px 12px;font-size:24px;color:#7fd}
+ #log{position:absolute;bottom:0;left:0;right:0;max-height:90px;overflow:auto;background:#000a;padding:4px 8px;color:#6c6;white-space:pre-wrap;font-size:11px}
+</style>
+<div id="bar">
+ <input id="tok" placeholder="token" size="30"><button onclick="go()">CONNECT</button>
+ <button onclick="preset('full')">FULL</button><button onclick="preset('left')">L</button>
+ <button onclick="preset('right')">R</button><button onclick="preset('top')">T</button>
+ <span>Q<input id="q" type="range" min="35" max="90" value="68" oninput="rpc('q',{v:+this.value})" style="width:70px"></span>
+ <input id="mmin" value="32" size="3"><button onclick="clk(+mmin.value)">CLOCK</button>
+ <button onclick="brk(10)">BREAK</button>
+ <button onclick="rpc('pause',{v:!paused})">PAUSE</button>
+ <input id="tx" placeholder="type text" size="20"
+   onkeydown="if(event.key==='Enter'){rpc('text',{t:this.value});this.value=''}">
+ <button onclick="rpc('probe',{})">PROBE</button><button onclick="rpc('wins',{})">WINS</button>
+</div>
+<div id="wrap"><canvas id="c"></canvas>
+ <div id="hud">state <b id="st">idle</b> · rtt <span id="lat">-</span>ms</div>
+ <div id="clock"></div><div id="log"></div></div>
+<script>
+const CHOICE = {x:0.75, y:[0.36,0.45,0.54,0.63,0.72]};
+const NEXTBTN = {x:0.93, y:0.94};
+const PREVBTN = {x:0.05, y:0.94};
+let ws,id=0,pend={},SW=0,SH=0,roi=null,paused=false,retry=1,held=new Set();
+const $=e=>document.getElementById(e),c=$('c'),x=c.getContext('2d');
+function log(s){$('log').textContent+=s+"\n";$('log').scrollTop=1e9}
+function rpc(cmd,a={},cb){if(!ws||ws.readyState!==1)return;
+ const i=++id,t=performance.now();
+ pend[i]=r=>{$('lat').textContent=Math.round(performance.now()-t);if(cb)cb(r);
+   else if(r&&r!=='ok')log(cmd+': '+JSON.stringify(r))};
+ ws.send(JSON.stringify({id:i,c:cmd,a}))}
+function go(){
+ if(ws&&ws.readyState<=1)ws.close();
+ const sch=location.protocol==='https:'?'wss':'ws';
+ ws=new WebSocket(sch+"://"+location.host+"/ws?t="+encodeURIComponent($('tok').value));
+ ws.binaryType='arraybuffer';
+ ws.onopen=()=>{$('st').textContent='up';retry=1;
+   rpc('size',{},r=>{if(Array.isArray(r)){SW=r[0];SH=r[1]}});
+   if(roi)rpc('roi',{r:roi});rpc('q',{v:+$('q').value});log('connected')};
+ ws.onclose=()=>{$('st').textContent='down';held.clear();
+   setTimeout(go,retry*1000);retry=Math.min(retry*2,4)};
+ ws.onerror=()=>log('socket error');
+ ws.onmessage=e=>{
+  if(typeof e.data==='string'){const m=JSON.parse(e.data);
+    if(m.id&&pend[m.id]){pend[m.id](m.r);delete pend[m.id]}return}
+  const b=new Uint8Array(e.data);if(b[0]!==1)return;
+  const im=new Image();im.onload=()=>{c.width=im.width;c.height=im.height;
+    x.drawImage(im,0,0);URL.revokeObjectURL(im.src)};
+  im.src=URL.createObjectURL(new Blob([b.subarray(1)]))}}
+function preset(k){if(!SW){rpc('size',{},r=>{if(Array.isArray(r)){SW=r[0];SH=r[1]}});return}
+ roi={full:[0,0,SW,SH],left:[0,0,Math.round(SW*.55),SH],
+      right:[Math.round(SW*.45),0,Math.round(SW*.55),SH],top:[0,0,SW,Math.round(SH*.5)]}[k];
+ rpc('roi',{r:roi})}
+function pos(e){const r=c.getBoundingClientRect();
+ const cx=(e.clientX-r.left)*c.width/r.width,cy=(e.clientY-r.top)*c.height/r.height;
+ if(!roi)return{x:Math.round(cx),y:Math.round(cy)};
+ return{x:Math.round(roi[0]+cx*roi[2]/c.width),y:Math.round(roi[1]+cy*roi[3]/c.height)}}
+c.onmousemove=e=>{const p=pos(e);rpc('move',p)};
+c.onmousedown=e=>{e.preventDefault();const p=pos(e);rpc('down',{...p,b:e.button===2?'right':'left'})};
+c.onmouseup=e=>{const p=pos(e);rpc('up',{...p,b:e.button===2?'right':'left'})};
+c.oncontextmenu=e=>e.preventDefault();
+c.onwheel=e=>{e.preventDefault();rpc('wheel',{d:-e.deltaY})};
+const M={Control:17,Shift:16,Alt:18,Meta:91,ArrowUp:38,ArrowDown:40,ArrowLeft:37,
+ ArrowRight:39,Enter:13,Tab:9,Escape:27,Backspace:8,Delete:46,Home:36,End:35,
+ PageUp:33,PageDown:34,Space:32,F2:113,F5:116};
+addEventListener('keydown',e=>{
+ if(e.target.tagName==='INPUT')return;
+ if(/^[1-5]$/.test(e.key)&&SW){e.preventDefault();
+   const i=+e.key-1;rpc('click',{x:Math.round(SW*CHOICE.x),y:Math.round(SH*CHOICE.y[i])});return}
+ if(e.key==='n'&&SW){e.preventDefault();rpc('click',{x:Math.round(SW*NEXTBTN.x),y:Math.round(SH*NEXTBTN.y)});return}
+ if(e.key==='p'&&SW){e.preventDefault();rpc('click',{x:Math.round(SW*PREVBTN.x),y:Math.round(SH*PREVBTN.y)});return}
+ const v=M[e.key]||(e.key.length===1?e.key.toUpperCase().charCodeAt(0):0);if(!v)return;
+ if(!held.has(v)){held.add(v);rpc('kd',{v})}if(M[e.key])e.preventDefault()});
+addEventListener('keyup',e=>{if(e.target.tagName==='INPUT')return;
+ const v=M[e.key]||(e.key.length===1?e.key.toUpperCase().charCodeAt(0):0);
+ if(v&&held.delete(v))rpc('ku',{v})});
+let t0=0,tick=0;
+function clk(m){t0=Date.now()+m*60000;clearInterval(tick);$('clock').style.color='#7fd';
+ tick=setInterval(()=>{const s=Math.max(0,Math.floor((t0-Date.now())/1000));
+  $('clock').textContent=String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
+  if(s<=300)$('clock').style.color='#fc6';if(s===0){$('clock').style.color='#f66';clearInterval(tick)}},250)}
+function brk(m){clearInterval(tick);let s=m*60;$('clock').textContent='B '+s;
+ tick=setInterval(()=>{s--;$('clock').textContent='B '+Math.max(0,s);if(s<=0)clearInterval(tick)},1000)}
+</script>
