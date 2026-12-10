@@ -1,4 +1,4 @@
-# blueghost
+﻿# blueghost
 
 Target: Windows 11 24H2+. Operator: any browser. Cost: $0.
 
@@ -21,8 +21,9 @@ cloudflared tunnel --url http://127.0.0.1:8731)
 Paste token, CONNECT, press FULL.
 
 ## Keys
-1-5 answer · n next · p previous · drag to highlight · Q slider for bandwidth
+1-5 answer Â· n next Â· p previous Â· drag to highlight Â· Q slider for bandwidth
 
 ## Tuning (drill only)
 panel.html top block: CHOICE.x, CHOICE.y[], NEXTBTN, PREVBTN.
 Set them from a practice test at 100% scaling, commit, re-drill.
+

@@ -42,3 +42,5 @@ except Exception as e:
 print(json.dumps(res, indent=1))
 open(time.strftime("verify-%Y%m%d-%H%M.json"), "w").write(json.dumps(res, indent=1))
 sys.exit(0 if res["pass"] else 1)
+
+
