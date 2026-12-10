@@ -10,6 +10,23 @@ class BIH(ctypes.Structure):
                 ("yp", w.LONG), ("cu", w.DWORD), ("ci", w.DWORD)]
 class BI(ctypes.Structure):
     _fields_ = [("h", BIH), ("col", w.DWORD * 3)]
+
+u32.GetDesktopWindow.restype = w.HWND
+u32.GetWindowDC.argtypes = [w.HWND]
+u32.GetWindowDC.restype = w.HDC
+u32.ReleaseDC.argtypes = [w.HWND, w.HDC]
+u32.GetWindowRect.argtypes = [w.HWND, ctypes.POINTER(w.RECT)]
+g32.CreateCompatibleDC.argtypes = [w.HDC]
+g32.CreateCompatibleDC.restype = w.HDC
+g32.CreateDIBSection.argtypes = [w.HDC, ctypes.POINTER(BI), w.UINT,
+    ctypes.POINTER(ctypes.c_void_p), w.HANDLE, w.DWORD]
+g32.CreateDIBSection.restype = w.HBITMAP
+g32.SelectObject.argtypes = [w.HDC, w.HGDIOBJ]
+g32.SelectObject.restype = w.HGDIOBJ
+g32.BitBlt.argtypes = [w.HDC, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+    w.HDC, ctypes.c_int, ctypes.c_int, w.DWORD]
+g32.DeleteObject.argtypes = [w.HGDIOBJ]
+g32.DeleteDC.argtypes = [w.HDC]
 class Grabber:
     def __init__(self, max_w=1500, quality=68):
         self.max_w, self.q = max_w, quality
@@ -41,9 +58,13 @@ class Grabber:
             self._make_dib(sdc, sw, sh)
         bmp, mdc, bits = self._dib
         g32.BitBlt(mdc, 0, 0, sw, sh, sdc, 0, 0, SRCCOPY)
+        if not bits:
+            raise RuntimeError('CreateDIBSection failed')
         buf = ctypes.string_at(bits, sw * sh * 4)
         u32.ReleaseDC(self.desktop, sdc)
-        return Image.frombuffer("RGB", (sw, sh), buf, "raw", "BGRX", 0, 1)
+        if len(buf) < sw * sh * 4:
+            raise RuntimeError('dib short %d' % len(buf))
+        return Image.frombytes('RGB', (sw, sh), buf, 'raw', 'BGRX', 0, 1)
     def frame(self, roi=None, quality=None, force=False):
         img = None
         if self.cam is not None:
@@ -70,4 +91,5 @@ class Grabber:
         if sig == self._sig and not force: return None
         self._sig = sig
         return d
+
 
