@@ -90,3 +90,4 @@ function clk(m){t0=Date.now()+m*60000;clearInterval(tick);$('clock').style.color
 function brk(m){clearInterval(tick);let s=m*60;$('clock').textContent='B '+s;
  tick=setInterval(()=>{s--;$('clock').textContent='B '+Math.max(0,s);if(s<=0)clearInterval(tick)},1000)}
 </script>
+

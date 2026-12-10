@@ -1,5 +1,5 @@
 ﻿"""DXGI primary, GDI fallback. ROI stays at native pixels; 4:4:4 JPEG."""
-import ctypes, io, hashlib
+import ctypes, io, os, hashlib
 from ctypes import wintypes as w
 from PIL import Image
 u32, g32 = ctypes.WinDLL("user32"), ctypes.WinDLL("gdi32")
@@ -17,9 +17,11 @@ class Grabber:
         self._sig = b""; self._miss = 0; self._dib = None; self._dib_size = (0, 0)
         self.mode = "gdi"; self.cam = None
         try:
+            if os.environ.get('GHOST_NO_DXGI'): raise RuntimeError('forced gdi')
             import dxcam
             self.cam = dxcam.create(output_idx=0, output_color="RGB")
-            self.cam.grab(); self.mode = "dxgi"
+            if self.cam.grab() is None: raise RuntimeError('dxgi dead')
+            self.mode = 'dxgi'
         except Exception:
             self.cam = None
     def size(self):
@@ -68,3 +70,4 @@ class Grabber:
         if sig == self._sig and not force: return None
         self._sig = sig
         return d
+
